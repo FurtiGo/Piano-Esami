@@ -188,7 +188,26 @@ function setMateria(k){
   document.title='Quiz '+m.nome; const b=document.getElementById('matname'); if(b) b.textContent=m.nome;
 }
 const FIXRE=/precedent|tutte|nessun|entramb|solo la|la \d e la|^vero\.?$|^falso\.?$|sono corrette|tutte vere|tutte e tre/i;
-function rebuildQ(){ Q=BASE.concat((S.custom||[]).filter(c=>c.m===CUR).map(c=>Object.assign({src:'mie'},c,{s:c.a==null?'N':'M',x:c.a==null?1:0,fx:c.o.some(o=>FIXRE.test(o))?1:0}))); BYID={}; Q.forEach(q=>BYID[q.id]=q); }
+function rebuildQ(){ Q=BASE.concat((S.custom||[]).filter(c=>c.m===CUR).map(c=>Object.assign({src:'mie'},c,{s:c.a==null?'N':'M',x:c.a==null?1:0,fx:c.o.some(o=>FIXRE.test(o))?1:0})));
+  const inc=new Set(), exc=new Set();
+  for(const d of doubts()){ const r=(S.dres||{})[d.id]; if(!r||r.c==null) continue; if(d.type==='q') inc.add(d.id); else (d.choices[r.c].excl||[]).forEach(i=>exc.add(i)); }
+  if(inc.size||exc.size) Q=Q.map(q=>inc.has(q.id)?Object.assign({},q,{x:0,dz:1}):exc.has(q.id)?Object.assign({},q,{x:1,dz:1}):q);
+  BYID={}; Q.forEach(q=>BYID[q.id]=q); }
+const DOUBTS={bio:[
+ {id:'tl',type:'g',title:'Tappa limitante della catena respiratoria',ids:['X184','P447','P097'],
+  q:'Nel tuo corso, qual è la tappa limitante (rate-limiting step) della catena respiratoria?',
+  info:'Le fonti scientifiche indicano il complesso IV (citocromo c ossidasi), ed è la risposta che l\'app usa adesso. Riguarda 3 domande. Scegli il complesso III solo se lo dicono gli appunti o il professore: in quel caso la domanda P097 ("quale affermazione è errata") non avrebbe più una risposta giusta e viene tolta dai giri.',
+  choices:[{l:'Complesso IV, come adesso'},{l:'Complesso III',over:{X184:0,P447:2},excl:['P097']}]},
+ {id:'P059',type:'q',title:'Cortisolo e glicogeno',
+  info:'Così come è scritta nessuna opzione è giusta: il cortisolo nel fegato stimola la glicogenosintesi, mentre la A dice "inibisce". Probabilmente nel compito originale la A diceva "stimola". Se ti ricordi la risposta giusta del compito, sceglila e la domanda torna nei giri. Altrimenti resta esclusa.'},
+ {id:'P178',type:'q',title:'Struttura chimica nella sintesi delle purine',
+  info:'Nel PDF manca l\'immagine della struttura, quindi non si può verificare (il pool indica C, GAR). Se hai visto il compito o ti ricordi la risposta, sceglila e la domanda torna nei giri, senza immagine.'},
+ {id:'P247',type:'q',title:'Grafico di saturazione dell\'emoglobina',
+  info:'Nel PDF manca il grafico (il pool indica B). Ricorda: più 2,3-BPG sposta la curva a destra. Se hai visto il grafico o ti ricordi la risposta, sceglila e la domanda torna nei giri, senza immagine.'}
+]};
+function doubts(){ return DOUBTS[CUR]||[]; }
+function byDoubt(id){ for(const d of doubts()){ const r=(S.dres||{})[d.id]; if(!r||r.c==null) continue; if(d.id===id||(d.type==='g'&&d.choices[r.c].over&&id in d.choices[r.c].over)) return r; } return null; }
+function openDoubts(){ return doubts().filter(d=>{ const r=(S.dres||{})[d.id]; return !r||r.c==null; }); }
 function nq(n){ return n===1?'1 domanda':n+' domande'; }
 function tdot(k){ return `<span class="dot" style="background:${TC[k]||'var(--mute)'}"></span>`; }
 const L='ABCDEFGHI';
@@ -203,7 +222,7 @@ function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.fl
 /* ================= STATO ================= */
 const LS='quizBiochimica.v1';
 const DEF={feedback:'fine',learnK:3,roundN:20,prio:true};
-function fresh(){ return {sv:3,cur:'bio',stats:{},over:{},notes:{},ver:{},hist:{},custom:[],mats:[],mset:{},settings:JSON.parse(JSON.stringify(DEF)),savedAt:null}; }
+function fresh(){ return {sv:3,cur:'bio',stats:{},over:{},notes:{},ver:{},hist:{},custom:[],mats:[],mset:{},xtop:{},flags:{},simh:{},hm:{},dres:{},settings:JSON.parse(JSON.stringify(DEF)),savedAt:null}; }
 let S=fresh();
 let storageOk=true;
 function load(){
@@ -215,7 +234,7 @@ let corrupt=false, persistAsked=false;
 function normalize(v){
   v=v||1; const ds=(S.settings&&typeof S.settings==='object')?S.settings:{};
   if(v<2){ ds.sim={n:20,min:20,pass:16,goal:18}; ds.src=Object.assign({},ds.src||{},{esercitazione:true}); }
-  ['stats','over','notes','ver','hist','mset','xtop','flags','simh','hm'].forEach(k=>{ if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k])) S[k]={}; });
+  ['stats','over','notes','ver','hist','mset','xtop','flags','simh','hm','dres'].forEach(k=>{ if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k])) S[k]={}; });
   if(!Array.isArray(S.custom)) S.custom=[]; if(!Array.isArray(S.mats)) S.mats=[];
   if(v<3){ if(ds.src||ds.sim) S.mset.bio={src:ds.src||{},sim:ds.sim||{}}; S.custom.forEach(c=>{ if(!c.m) c.m='bio'; }); }
   S.settings=Object.assign(JSON.parse(JSON.stringify(DEF)),ds); delete S.settings.src; delete S.settings.sim;
@@ -357,6 +376,7 @@ function vStudia(){
   let h=backupNudge();
   if(!isStandalone()&&lsGet('qb.hidetip')!=='1') h+=`<div class="card"><div class="row sp"><b>Installala come app</b><button class="x" data-act="hidetip" aria-label="Chiudi">×</button></div><div class="small mute" style="margin-top:6px">${isIOS()?'In Safari tocca <b>Condividi</b> e poi <b>Aggiungi alla schermata Home</b>.':'Nel menu <b>⋮</b> tocca <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.'} Usala sempre dall'icona: i progressi restano su questo telefono.</div></div>`;
   h+=`<div class="card"><div class="hero">${ring(P,150)}<div class="stats"><div class="kv"><span class="mute">Imparate</span><b>${lrn} di ${tot}</b></div><div class="kv"><span class="mute">Fatte almeno una volta</span><b>${seen}</b></div><div class="kv"><span class="mute">Giorni di studio di fila</span><b>${sk}${sk>=3?' 🔥':''}</b></div></div></div></div>`;
+  const od=openDoubts().length; if(od) h+=`<div class="card" style="border-color:var(--yellow)"><div class="row sp" style="gap:12px"><span><b>${od===1?'C\'è 1 dubbio':'Ci sono '+od+' dubbi'} che puoi sciogliere tu</b><br><span class="small mute">Domande dove le fonti non bastano: se sai la risposta, indicala.</span></span><button class="btn sm" data-act="doubts">Vedi</button></div></div>`;
   h+=planCard(P);
   h+=`<div class="quick"><button data-quick="sbagliate"><span class="ic" style="background:var(--red-bg);color:var(--red)">${IC.rip}</span><b>${due}</b><span>Da ripassare${wait?`<br><small>+${wait} in attesa</small>`:''}</span></button><button data-quick="mai"><span class="ic" style="background:var(--accent-bg);color:var(--accent)">${IC.nuove}</span><b>${mai}</b><span>Mai fatte</span></button><button data-quick="sim"><span class="ic" style="background:var(--yellow-bg);color:var(--yellow)">${IC.sim}</span><b>${Math.min(MSET().sim.n,tot)}</b><span>Simulazione</span></button></div>`;
   const sel=cfg.topics; const n=cfg.n==null?S.settings.roundN:cfg.n;
@@ -446,7 +466,8 @@ function qinfo(q,it,textOnly){
   let h='';
   if(q.src==='mie') return h+`<div class="info">Domanda aggiunta da te.${q.s==='N'?' Non hai ancora indicato la risposta giusta: finché manca non esce nei giri.':''}</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost sm" data-edit="${q.id}">Modifica</button></div>`;
   const s=STATUS[q.s], over=S.over[q.id]!=null;
-  if(over) h+=`<div class="info">✏️ Hai corretto tu la risposta di questa domanda. ${q.a!==S.over[q.id]?`(La verifica indicava: «${esc(q.o[q.a])}».)`:''}</div>`;
+  const dz=byDoubt(q.id); if(dz) h+=`<div class="info">Risposta indicata da te nei dubbi.${dz.note?' Nota: '+esc(dz.note):''}</div>`;
+  else if(over) h+=`<div class="info">✏️ Hai corretto tu la risposta di questa domanda. ${q.a!==S.over[q.id]?`(La verifica indicava: «${esc(q.o[q.a])}».)`:''}</div>`;
   else if(q.s!=='C') h+=`<div class="warn"><b>${s.l}.</b> ${esc(q.nt||'')}${q.pk!=null?` <br><span class="small">Nel PDF era indicata${textOnly?'':' la '+(it?letterOf(q,it,q.pk):L[q.pk])}: «${esc(q.o[q.pk])}».</span>`:''}</div>`;
   if(S.ver[q.id]) h+=`<div class="info">✅ Hai segnato questa risposta come verificata sul libro.</div>`;
   if(q.sp) h+=`<div class="why"><b>Perché</b>${esc(q.sp)}</div>`;
@@ -552,7 +573,7 @@ function archList(){
 function vArch(){
   const l=archList();
   let h=`<div class="card"><input type="search" id="aq" placeholder="Cerca nelle domande e nelle risposte" value="${esc(A.q)}"><div class="grid2" style="margin-top:8px"><select id="at"><option value="">Tutti gli argomenti</option>${Object.entries(TOPICS).map(([k,v])=>`<option value="${k}" ${A.t===k?'selected':''}>${esc(v)}</option>`).join('')}</select><select id="af">${[['tutte','Tutte'],['miedom','Le mie domande'],['U','Stato: da verificare'],['A','Stato: ambigua'],['D','Stato: chiave PDF errata'],['P','Stato: senza chiave'],['freq','Uscite più volte'],['flag','Segnalate da me'],['sbagliate','Sbagliate da me'],['mie','Mie correzioni'],['esclusa','Fonti escluse']].map(([k,v])=>`<option value="${k}" ${A.f===k?'selected':''}>${v}</option>`).join('')}</select></div></div>`;
-  h+=`<div class="row sp" style="margin:0 2px 10px"><span class="mute small" id="acount">${nq(l.length)}</span><button class="btn sm" data-act="addq">Aggiungi domanda</button></div>${A.f==='flag'&&l.length?`<div class="info">Copia le domande che hai segnalato e mandale a chi ti aiuta a verificarle. <button class="btn sm" data-act="copyflags" style="margin-top:8px">Copia le segnalate</button></div>`:''}${A.f==='miedom'&&Q.some(q=>q.s==='N')?`<div class="info">Hai domande senza risposta. Copiale e mandale a chi ti aiuta a trovare la risposta giusta. <button class="btn sm" data-act="copyn" style="margin-top:8px">Copia le domande senza risposta</button></div>`:''}<div class="card" id="alist">${archItems(l)}</div>`;
+  h+=`<div class="row sp" style="margin:0 2px 10px"><span class="mute small" id="acount">${nq(l.length)}</span><span class="row" style="gap:6px">${doubts().length?`<button class="btn ghost sm" data-act="doubts">Dubbi${openDoubts().length?' ('+openDoubts().length+')':''}</button>`:''}<button class="btn sm" data-act="addq">Aggiungi domanda</button></span></div>${A.f==='flag'&&l.length?`<div class="info">Copia le domande che hai segnalato e mandale a chi ti aiuta a verificarle. <button class="btn sm" data-act="copyflags" style="margin-top:8px">Copia le segnalate</button></div>`:''}${A.f==='miedom'&&Q.some(q=>q.s==='N')?`<div class="info">Hai domande senza risposta. Copiale e mandale a chi ti aiuta a trovare la risposta giusta. <button class="btn sm" data-act="copyn" style="margin-top:8px">Copia le domande senza risposta</button></div>`:''}<div class="card" id="alist">${archItems(l)}</div>`;
   return h;
 }
 function archItems(l){
@@ -627,6 +648,39 @@ function copyUnknown(){
   return 'Domande di '+mats()[CUR].nome+' senza risposta, da verificare:\n\n'+l.map((q,i)=>`${i+1}. [${TOPICS[q.t]}] ${q.q}\n`+q.o.map((o,j)=>`   ${L[j]}) ${o}`).join('\n')).join('\n\n');
 }
 
+/* ================= DUBBI ================= */
+let DS=null;
+function dLabel(d,r){ if(!r||r.c==null) return '<span class="pill y" style="font-size:11px">Da sciogliere</span>'; return '<span class="pill g" style="font-size:11px">Sciolto: '+esc(d.type==='g'?d.choices[r.c].l:L[r.c])+'</span>'; }
+function vDoubts(){
+  const ds=doubts();
+  modal(`<div class="row sp"><b>Dubbi da sciogliere</b><button class="x" data-act="mclose" aria-label="Chiudi">×</button></div><div class="small mute" style="margin:6px 0 4px">Qui ci sono le domande dove le fonti non bastano o manca un'immagine. Se dagli appunti sai la risposta, indicala: l'app la userà subito.</div>
+  ${ds.map(d=>{ const r=S.dres[d.id]; return `<div class="mrow"><button class="mb" data-dopen="${d.id}"><div style="font-weight:650">${esc(d.title)}</div><div style="margin-top:4px">${dLabel(d,r)}${r&&r.note?' <span class="small mute">con nota</span>':''}</div></button><button class="btn ghost sm" data-dopen="${d.id}">Apri</button></div>`; }).join('')}
+  ${Object.keys(S.dres).some(k=>ds.some(d=>d.id===k))?`<button class="btn ghost wide" data-act="dcopy" style="margin-top:10px">Copia le mie risposte</button>`:''}`);
+}
+function vDoubt(id,keep){
+  const d=doubts().find(x=>x.id===id); if(!d) return; const r=S.dres[id]||{};
+  if(!keep) DS={id,c:r.c==null?null:r.c,note:r.note||''};
+  let body='';
+  if(d.type==='g') body=`<div style="font-weight:600;margin:10px 0">${esc(d.q)}</div>${d.choices.map((c,i)=>`<button class="opt ${DS.c===i?'sel':''}" data-dpick="${i}"><span class="k">${i+1}</span><span>${esc(c.l)}</span></button>`).join('')}`;
+  else { const q=BASE.find(x=>x.id===id); body=`<div style="font-weight:600;margin:10px 0">${esc(q.q)}</div>${q.o.map((o,i)=>`<button class="opt ${DS.c===i?'sel':''}" data-dpick="${i}"><span class="k">${L[i]}</span><span>${esc(o)}</span></button>`).join('')}`; }
+  body+=`<button class="opt ${DS.c===null?'sel':''}" data-dpick="-1"><span class="k">?</span><span>${d.type==='g'?'Non lo so, lascia com\'è':'Non lo so, lasciala esclusa'}</span></button>`;
+  modal(`<div class="row sp"><b>${esc(d.title)}</b><button class="x" data-act="doubts" aria-label="Torna ai dubbi">×</button></div>
+  <div class="warn" style="margin-top:10px">${esc(d.info)}</div>${body}
+  <label class="f" style="margin-top:6px"><span>Nota (facoltativa): da dove lo sai, cosa ha detto il prof…</span><textarea id="dnote">${esc(DS.note)}</textarea></label>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn ghost" data-act="doubts">Annulla</button><button class="btn" data-act="dsave">Salva</button></div>`);
+}
+function setDoubt(d,c,note){
+  const prev=S.dres[d.id];
+  if(d.type==='q'){ const q=BASE.find(x=>x.id===d.id); if(c==null){ if(prev&&prev.c!=null) delete S.over[d.id]; } else if(c===q.a) delete S.over[d.id]; else S.over[d.id]=c; }
+  else { if(prev&&prev.c!=null) Object.keys(d.choices[prev.c].over||{}).forEach(k=>delete S.over[k]); if(c!=null) Object.entries(d.choices[c].over||{}).forEach(([k,v])=>S.over[k]=v); }
+  if(c==null&&!note) delete S.dres[d.id]; else S.dres[d.id]={c,note,t:Date.now()};
+  rebuildQ(); save();
+}
+function dCopy(){
+  return 'Dubbi di '+mats()[CUR].nome+' sciolti nell\'app:\n\n'+doubts().filter(d=>S.dres[d.id]).map(d=>{ const r=S.dres[d.id]; const q=d.type==='q'?BASE.find(x=>x.id===d.id):null;
+    return '- '+d.title+(q?' ('+d.id+')':'')+': '+(r.c==null?'non so':d.type==='g'?d.choices[r.c].l:L[r.c]+') '+q.o[r.c])+(r.note?'\n  Nota: '+r.note:''); }).join('\n');
+}
+
 /* ================= MATERIE ================= */
 function vMats(){
   const M=mats();
@@ -678,6 +732,7 @@ function vGuida(){
   <details class="card"><summary><b>Studiare</b></summary><p>In <b>Studia</b> scegli gli argomenti (uno, più di uno o tutti misti), quali domande e quante, poi premi <b>Inizia</b>. Puoi anche toccare direttamente un argomento nella lista in basso.</p><p>Le risposte vengono corrette <b>alla fine del giro</b>: rispondi a tutte, puoi tornare indietro o saltare a una domanda toccando i pallini in alto. Alla fine vedi il risultato e le sbagliate con la risposta giusta e le note. Se preferisci la correzione subito, la cambi in Impostazioni.</p><p>L'app propone più spesso le domande mai fatte e quelle da ripassare.</p></details>
   <details class="card"><summary><b>Le domande sbagliate tornano</b></summary><p>Quando sbagli una domanda, l'app te la ripropone <b>3 volte a distanza di tempo</b>, finché non la fai giusta:</p><p>• la prima volta dopo una decina di minuti, in un giro successivo;<br>• se la fai giusta, torna il <b>giorno dopo</b>;<br>• se la fai di nuovo giusta, torna <b>dopo 3 giorni</b>;<br>• alla terza giusta di fila è <b>imparata</b> ✓.</p><p>Rifarla subito dopo l'errore (per esempio con "Rifai le domande da rivedere") serve per fissarla, ma non conta come uno dei 3 ripassi: conta solo quando è il momento giusto. Se la sbagli di nuovo, si riparte da capo. Le trovi nel pulsante <b>Da ripassare</b>: il numero dice quante sono pronte adesso, "in attesa" quelle che torneranno più avanti.</p><p>Anche le domande mai sbagliate diventano imparate dopo 3 risposte giuste di fila (il numero si cambia in Impostazioni).</p></details>
   <details class="card"><summary><b>Simulazione d'esame</b></summary><p>20 domande miste da tutti gli argomenti, con <b>20 minuti</b> di tempo. Allo scadere viene consegnata da sola. Correzione alla fine. Le domande lasciate in bianco contano come sbagliate e tornano nel ripasso.</p><p>Se esci dall'app o il telefono la chiude durante un giro o una simulazione, alla riapertura puoi riprenderla da dove eri. Il tempo della simulazione però continua a scorrere.</p><p>Il risultato ti dice se l'hai <b>superata</b> (almeno 16 giuste) e se hai raggiunto <b>l'obiettivo</b> (18). Numero di domande, tempo, soglia e obiettivo si cambiano in Impostazioni.</p></details>
+  <details class="card"><summary><b>Dubbi da sciogliere</b></summary><p>Alcune domande non si possono risolvere con le fonti: manca un'immagine, nessuna opzione è giusta o il corso potrebbe dire una cosa diversa dai libri. Le trovi in Studia (riquadro giallo) o in Domande → <b>Dubbi</b>.</p><p>Se sai la risposta dagli appunti, aprila, scegli la risposta e, se vuoi, scrivi una nota. L'app la usa subito e, se la domanda era esclusa, la rimette nei giri. Puoi cambiare idea quando vuoi. Con <b>Copia le mie risposte</b> le mandi a chi cura l'app.</p></details>
   <details class="card"><summary><b>Novità: spiegazioni, data d'esame, simulazioni</b></summary><p><b>Perché:</b> dopo ogni risposta trovi una spiegazione breve, controllata domanda per domanda. Resta comunque utile confrontarla con il libro.</p><p><b>Uscita N volte:</b> alcune domande compaiono più volte negli appelli. Hanno l'etichetta "uscita N volte" ed escono più spesso nei giri finché non le impari. In Domande puoi filtrarle con "Uscite più volte".</p><p><b>Data dell'esame:</b> impostala da Studia o da Impostazioni. L'app ti dice quanti giorni mancano e quante risposte dare oggi per imparare tutto in tempo. Negli ultimi 2 giorni ti consiglia simulazioni e ripasso.</p><p><b>Storico simulazioni:</b> in Statistiche vedi il grafico dei punteggi, con la linea per passare e quella del tuo obiettivo.</p><p><b>Segnala un dubbio:</b> sotto ogni domanda. In Domande → "Segnalate da me" le copi tutte insieme per farle verificare.</p><p><b>Testo più grande:</b> in Impostazioni → Dimensione del testo nel quiz.</p></details>
   <details class="card"><summary><b>Più materie</b></summary><p>Tocca il nome della materia in alto per cambiarla o crearne una nuova. Ogni materia ha le sue domande, i suoi argomenti, le sue statistiche e le sue regole per la simulazione (in Impostazioni, mentre quella materia è aperta).</p><p>Per una materia nuova scrivi il nome e gli argomenti, poi aggiungi le domande. Se hai un pool in PDF, è più comodo farlo inserire nell'app intero, già verificato, come per Biochimica.</p><p>Il backup contiene tutte le materie.</p></details>
   <details class="card"><summary><b>Aggiungere le tue domande</b></summary><p>In Studia o in Domande tocca <b>Aggiungi domanda</b>: scegli l'argomento, scrivi la domanda e da 2 a 5 risposte, poi tocca il pallino di quella giusta.</p><p>Se <b>non sai qual è la risposta giusta</b>, scegli "Non so ancora qual è giusta": la domanda viene salvata ma non esce nei giri. In Domande → <b>Le mie domande</b> trovi il pulsante per <b>copiarle tutte</b> e mandarle a chi ti aiuta a verificarle. Quando sai la risposta, apri la domanda, tocca <b>Modifica</b> e scegli quella giusta.</p><p>Le tue domande sono incluse nel backup. Per aggiungere un intero pool nuovo da un PDF, è più comodo farlo aggiornare nell'app.</p></details>
@@ -709,7 +764,7 @@ function vImp(){
   </div>
   <div class="sec">Backup</div><div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn ghost sm" data-act="download">Scarica backup</button><label class="btn ghost sm" style="display:inline-block">Ripristina da file<input type="file" id="restoreFile" accept=".json,application/json" style="display:none"></label><button class="btn ghost sm" data-act="export">Copia come testo</button><button class="btn ghost sm" data-act="import">Ripristina da testo</button></div>
   <div class="mute small" style="margin-top:8px">${(()=>{const l=lsGet('qb.lastBackup');return 'Ultimo backup: '+(l?new Date(l).toLocaleDateString('it-IT'):'mai');})()}. I progressi sono salvati solo su questo telefono.</div></div>
-  <div class="mute small" style="text-align:center;margin-top:16px">${Q.length} domande in ${esc(mats()[CUR].nome)} · versione 3.2</div>`;
+  <div class="mute small" style="text-align:center;margin-top:16px">${Q.length} domande in ${esc(mats()[CUR].nome)} · versione 3.3</div>`;
 }
 
 /* ================= MODAL & AZIONI ================= */
@@ -745,12 +800,17 @@ document.addEventListener('click',e=>{
     modal(`<div class="row sp"><b>Qual è la risposta giusta?</b><button class="x" data-act="mclose">×</button></div><div class="small mute" style="margin:6px 0 10px">Scegli la risposta che hai verificato sul libro: da ora l'app userà questa.</div>${q.o.map((o,i)=>`<button class="opt ${i===cur?'sel':''}" data-setans="${q.id}|${i}"><span class="k">${L[i]}</span><span>${esc(o)}</span></button>`).join('')}${S.over[q.id]!=null?`<button class="btn ghost wide" data-setans="${q.id}|reset">Ripristina la risposta della verifica</button>`:''}`); return; }
   const sa=t.closest('[data-setans]'); if(sa){ const [id,v]=sa.dataset.setans.split('|'); if(v==='reset') delete S.over[id]; else { const i=Number(v); if(i===BYID[id].a) delete S.over[id]; else S.over[id]=i; } save(); closeModal(); if(R&&!R.finished) renderQ(); else if(R&&R.finished) showResult(); else render(); return; }
   const vr=t.closest('[data-ver]'); if(vr){ const id=vr.dataset.ver; if(S.ver[id]) delete S.ver[id]; else S.ver[id]=1; save(); if($('#modal').classList.contains('open')) openQ(id); else if(R&&!R.finished) renderQ(); else if(R&&R.finished) showResult(); return; }
+  const dop=t.closest('[data-dopen]'); if(dop){ vDoubt(dop.dataset.dopen); return; }
+  const dpk=t.closest('[data-dpick]'); if(dpk&&DS){ DS.note=($('#dnote')||{}).value||DS.note; const v=Number(dpk.dataset.dpick); DS.c=v<0?null:v; vDoubt(DS.id,true); return; }
   const fl=t.closest('[data-flag]'); if(fl){ const id=fl.dataset.flag; if(S.flags[id]) delete S.flags[id]; else S.flags[id]=1; save(); if($('#modal').classList.contains('open')) openQ(id); else if(R&&!R.finished) renderQ(); else if(R&&R.finished) showResult(); return; }
   const fz=t.closest('[data-fs]'); if(fz){ S.settings.fs=Number(fz.dataset.fs); save(); applyFs(); render(); return; }
   const fb=t.closest('[data-fb]'); if(fb){ S.settings.feedback=fb.dataset.fb; save(); render(); return; }
   const a=t.closest('[data-act]'); if(!a) return; const act=a.dataset.act;
   if(act==='mclose'){ closeModal(); ED=null; }
   if(act==='addq') editor(null);
+  if(act==='doubts'){ DS=null; vDoubts(); }
+  if(act==='dsave'&&DS){ const d=doubts().find(x=>x.id===DS.id); DS.note=$('#dnote').value.trim(); setDoubt(d,DS.c,DS.note); DS=null; vDoubts(); render(); }
+  if(act==='dcopy'){ modal(`<div style="font-weight:600;margin-bottom:8px">Le tue risposte ai dubbi</div><div class="small mute" style="margin-bottom:8px">Copia il testo e mandalo a chi cura l'app, così le risposte vengono inserite anche per le prossime versioni.</div><textarea readonly id="exp" style="min-height:150px">${esc(dCopy())}</textarea><div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn ghost" data-act="doubts">Indietro</button><button class="btn" data-act="copyplain">Copia</button></div>`); }
   if(act==='setexam'){ const v=MSET().exam||''; modal(`<div class="row sp"><b>Data dell'esame di ${esc(mats()[CUR].nome)}</b><button class="x" data-act="mclose" aria-label="Chiudi">×</button></div><label class="f" style="margin-top:12px"><span>Data</span><input type="date" id="exd" value="${v}" min="${today()}"></label><div class="row" style="justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap">${v?'<button class="btn ghost" data-act="clrexam">Togli la data</button>':'<span></span>'}<button class="btn" data-act="saveexam">Salva</button></div>`); }
   if(act==='saveexam'){ const v=$('#exd').value; if(/^\d{4}-\d{2}-\d{2}$/.test(v)){ MSET().exam=v; save(); } closeModal(); render(); }
   if(act==='clrexam'){ delete MSET().exam; save(); closeModal(); render(); }
