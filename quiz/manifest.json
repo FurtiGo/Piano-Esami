@@ -1,7 +1,7 @@
 {
-  "name": "Quiz Biochimica",
-  "short_name": "Quiz Bio",
-  "description": "Esercitazione sulle domande d'esame di Biochimica",
+  "name": "Quiz Esami",
+  "short_name": "Quiz Esami",
+  "description": "Esercitazione sulle domande d'esame, divise per materia e argomento",
   "lang": "it",
   "start_url": "./",
   "scope": "./",
