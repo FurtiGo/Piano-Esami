@@ -106,6 +106,8 @@ textarea{min-height:70px;resize:vertical}
 .opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:var(--card);border:2px solid transparent;border-radius:var(--r-md);padding:13px;margin-bottom:10px;cursor:pointer;font-size:15.5px;box-shadow:var(--shadow);transition:border-color .12s,background .12s}
 .opt .k{flex:none;width:26px;height:26px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:750;color:var(--mute);transition:background .12s,color .12s}
 .opt.sel{border-color:var(--accent);background:var(--accent-bg)}
+.opt.nr{border-style:dashed;background:transparent;color:var(--mute);margin-top:4px}.opt.nr .k{background:transparent;border:1.5px dashed currentColor;color:var(--mute)}.opt.nr.sel{color:var(--ink);border-style:solid}.opt.nr.sel .k{border:0}.opt.nr.kn{border-style:solid;border-color:var(--yellow);background:var(--yellow-bg);color:var(--ink)}
+.dots button.nrd{background:var(--yellow-bg);border-color:var(--yellow);color:var(--yellow)}
 .opt.sel .k{background:var(--accent);color:var(--accent-ink)}
 .opt.ok{border-color:var(--green);background:var(--green-bg)}
 .opt.ok .k{background:var(--green);color:#fff}
@@ -265,7 +267,7 @@ function normalize(v){
   // questions merged as duplicates: move progress to the question that was kept
   for(const m of Object.values(DATA.materie)) for(const [o,al] of Object.entries(m.alias||{})){
     const to=al.to;
-    if(S.stats[o]){ const a=S.stats[o], b=S.stats[to]; if(!b||(a.t||0)>(b.t||0)) S.stats[to]=Object.assign({},a,b?{n:a.n+b.n,c:a.c+b.c,w:a.w+b.w}:{}); delete S.stats[o]; }
+    if(S.stats[o]){ const a=S.stats[o], b=S.stats[to]; if(!b||(a.t||0)>(b.t||0)) S.stats[to]=Object.assign({},a,b?{n:a.n+b.n,c:a.c+b.c,w:a.w+b.w,b:(a.b||0)+(b.b||0)}:{}); delete S.stats[o]; }
     if(S.over[o]!=null){ if(S.over[to]==null) S.over[to]=al.m[S.over[o]]; delete S.over[o]; }
     if(S.ver[o]){ S.ver[to]=1; delete S.ver[o]; }
     if(S.notes[o]) delete S.notes[o];
@@ -293,16 +295,17 @@ function lsSet(k,v){ try{localStorage.setItem(k,v);}catch(e){} }
 function ans(q){ const o=S.over[q.id]; return o!=null?o:q.a; }
 function st(id){ return S.stats[id]||{n:0,w:0,c:0,k:0,l:null}; }
 function learned(id){ return st(id).k>=S.settings.learnK; }
-function isWrong(id){ const s=st(id); return s.w>0&&s.k<S.settings.learnK; }
+function isWrong(id){ const s=st(id); return (s.w>0||s.b>0)&&s.k<S.settings.learnK; }
 function pool(){ const src=MSET().src; return Q.filter(q=>src[q.src]&&!q.x); }
 function isDue(id){ const s=st(id); return isWrong(id)&&(!s.due||s.due<=Date.now()); }
 const GAP=[0,1,3];
-function record(q,ok){
+function record(q,ok,nr){
   const s=Object.assign({n:0,w:0,c:0,k:0,l:null},S.stats[q.id]);
-  s.n++; const now=Date.now();
+  s.n++; const now=Date.now(), was=(s.w||0)+(s.b||0);
   if(ok){ s.c++;
-    if(s.w>0&&s.k<S.settings.learnK&&s.due&&s.due>now){ /* ripasso non ancora scaduto: conta come esercizio */ }
-    else { s.k++; if(s.w>0&&s.k<S.settings.learnK) s.due=now+(GAP[Math.min(s.k,GAP.length-1)]||1)*MS-3*3600e3; else delete s.due; } }
+    if(was>0&&s.k<S.settings.learnK&&s.due&&s.due>now){ /* ripasso non ancora scaduto: conta come esercizio */ }
+    else { s.k++; if(was>0&&s.k<S.settings.learnK) s.due=now+(GAP[Math.min(s.k,GAP.length-1)]||1)*MS-3*3600e3; else delete s.due; } }
+  else if(nr){ s.b=(s.b||0)+1; s.k=0; s.due=now+10*60e3; }
   else { s.w++; s.k=0; s.due=now+10*60e3; }
   s.l=ok?1:0; s.t=now;
   S.stats[q.id]=s;
@@ -471,16 +474,17 @@ function immediate(){ return R.mode!=='sim'&&S.settings.feedback==='subito'; }
 function renderQ(){
   if(R.mode==='lampo') return renderLampo();
   const it=R.items[R.i], q=BYID[it.id], a=ans(q), shown=it.done&&immediate();
-  const n=R.items.length;
+  const n=R.items.length; it.seen=1;
   const jump=!immediate();
-  const dots=R.items.map((x,j)=>{ let c=''; if(immediate()&&x.done) c=x.pick!==null&&x.pick===ans(BYID[x.id])?'okd':(x.pick===null?'':'kod'); else if(x.pick!==null) c='a'; return `<button class="${c}${j===R.i?' cur':''}" ${jump?`data-jump="${j}"`:'tabindex="-1"'} aria-label="Domanda ${j+1}">${j+1}</button>`; }).join('');
+  const dots=R.items.map((x,j)=>{ let c=''; if(immediate()&&x.done) c=x.pick!==null&&x.pick===ans(BYID[x.id])?'okd':(x.pick===null?'':x.pick===-1?'nrd':'kod'); else if(x.pick!==null) c='a'; return `<button class="${c}${j===R.i?' cur':''}" ${jump?`data-jump="${j}"`:'tabindex="-1"'} aria-label="Domanda ${j+1}">${j+1}</button>`; }).join('');
   let h=`<div class="qhead"><div class="row sp"><button class="x" data-act="quit" aria-label="Chiudi">×</button><span class="ttl">${R.mode==='sim'?'Simulazione':'Domanda'} ${R.i+1} di ${n}</span>${R.end?`<span class="pill y" id="tmr">${fmtT(R.end-Date.now())}</span>`:`<span style="width:24px"></span>`}</div><div class="dots" id="dots">${dots}</div></div>`;
-  h+=`<div class="qbody${R.anim?' slidein':''}"><div class="qmeta"><span class="tag">${tdot(q.t)}${esc(TOPICS[q.t]||'')}</span>${q.f>1?`<span class="tag freq">uscita ${q.f} volte</span>`:''}${st(q.id).w?`<span class="tag" style="color:var(--red)">sbagliata ${st(q.id).w===1?'1 volta':st(q.id).w+' volte'}</span>`:''}</div>`;
+  h+=`<div class="qbody${R.anim?' slidein':''}"><div class="qmeta"><span class="tag">${tdot(q.t)}${esc(TOPICS[q.t]||'')}</span>${q.f>1?`<span class="tag freq">uscita ${q.f} volte</span>`:''}${st(q.id).w?`<span class="tag" style="color:var(--red)">sbagliata ${st(q.id).w===1?'1 volta':st(q.id).w+' volte'}</span>`:''}${st(q.id).b?`<span class="tag" style="color:var(--yellow)">non data ${st(q.id).b===1?'1 volta':st(q.id).b+' volte'}</span>`:''}</div>`;
   h+=`<div class="qtext">${esc(q.q)}</div>`;
   it.order.forEach((oi,pos)=>{
     let cls='opt'; if(shown){ if(oi===a) cls+=' ok'; else if(oi===it.pick) cls+=' ko'; } else if(it.pick===oi) cls+=' sel';
     h+=`<button class="${cls}" data-pick="${oi}" ${shown?'disabled':''}><span class="k">${L[pos]}</span><span>${esc(q.o[oi])}</span></button>`;
   });
+  h+=`<button class="opt nr${shown?(it.pick===-1?' kn':''):(it.pick===-1?' sel':'')}" data-pick="-1" ${shown?'disabled':''} aria-label="Non lo so: lascia in bianco"><span class="k">?</span><span>Non lo so${R.mode==='sim'?', lascio in bianco':''}</span></button>`;
   if(shown) h+=feedback(q,it);
   h+=`</div><div class="qfoot">`;
   if(R.mode==='sim'){
@@ -523,7 +527,7 @@ function lampoMove(d){ if(!R||R.mode!=='lampo'||R.over) return; if(d>0){ if(R.i<
 function letterOf(q,it,oi){ const pos=it?it.order.indexOf(oi):oi; return L[pos]; }
 function feedback(q,it){
   const a=ans(q), ok=it.pick===a; let h='';
-  h+= ok?`<div class="fb good"><b>Giusta!</b></div>`:`<div class="fb bad"><b>${it.pick===null?'Non risposta.':'Sbagliata.'}</b> La risposta corretta è la <b>${letterOf(q,it,a)}</b>.</div>`;
+  h+= ok?`<div class="fb good"><b>Giusta!</b></div>`:`<div class="fb bad"${it.pick===-1?' style="background:var(--yellow-bg);color:var(--ink)"':''}><b${it.pick===-1?' style="color:var(--yellow)"':''}>${it.pick===null?'Non risposta.':it.pick===-1?'Non data: torna nel ripasso.':'Sbagliata.'}</b> La risposta corretta è la <b>${letterOf(q,it,a)}</b>.</div>`;
   h+=qinfo(q,it);
   return h;
 }
@@ -548,7 +552,7 @@ function choose(oi){
   const it=R.items[R.i];
   if(R.mode==='sim'||!immediate()){ it.pick=(it.pick===oi&&R.mode==='sim')?null:oi; renderQ(); return; }
   if(it.done) return;
-  it.pick=oi; it.done=true; record(BYID[it.id],oi===ans(BYID[it.id])); save(); renderQ();
+  it.pick=oi; it.done=true; record(BYID[it.id],oi===ans(BYID[it.id]),oi===-1); save(); renderQ();
   setTimeout(()=>{ const f=document.querySelector('.fb'); if(f) f.scrollIntoView({behavior:'smooth',block:'nearest'}); },50);
 }
 function next(){
@@ -558,14 +562,14 @@ function next(){
 }
 function finish(){
   clearInterval(timer);
-  if(!immediate()){ R.items.forEach(it=>{ if(!it.done&&(it.pick!==null||R.mode==='sim')){ record(BYID[it.id],it.pick!==null&&it.pick===ans(BYID[it.id])); } it.done=true; }); save(); }
+  if(!immediate()){ R.items.forEach(it=>{ const q=BYID[it.id]; if(!it.done&&q){ if(it.pick===-1||(it.pick===null&&(R.mode==='sim'||it.seen))) record(q,false,true); else if(it.pick!==null) record(q,it.pick===ans(q)); } it.done=true; }); save(); }
   R.finished=true; persistR(); R.okAtEnd=R.items.filter(it=>it.pick!==null&&it.pick===ans(BYID[it.id])).length;
   if(R.mode==='sim'){ const n=R.items.length, sm=MSET().sim, p=simPassMin(n), g=Math.max(p,Math.min(n,Math.ceil(n*sm.goal/sm.n))); const a=S.simh[CUR]||(S.simh[CUR]=[]); a.push({t:Date.now(),ok:R.okAtEnd,n,p,g,to:R.timeout?1:0}); while(a.length>60) a.shift(); save(); }
   showResult(); $('#quiz').scrollTop=0;
 }
 function simPassMin(n){ const s=MSET().sim; const p=Math.min(s.pass,s.n); return n===s.n?p:Math.ceil(n*p/s.n); }
 function showResult(){
-  const n=R.items.length, ok=R.okAtEnd, blank=R.items.filter(it=>it.pick===null).length, ko=n-ok-blank;
+  const n=R.items.length, ok=R.okAtEnd, blank=R.items.filter(it=>it.pick===null||it.pick===-1).length, ko=n-ok-blank;
   let h=`<div class="qhead"><div class="row sp"><button class="x" data-act="close">×</button><b>${R.mode==='sim'?'Risultato simulazione':'Risultato'}</b><span></span></div></div><div class="qbody">`;
   const pct=ok/n; let col='var(--accent)', msg='';
   if(R.mode==='sim'){ const min=simPassMin(n), goal=Math.max(min,Math.min(n,Math.ceil(n*MSET().sim.goal/MSET().sim.n))), passed=ok>=min;
@@ -573,12 +577,12 @@ function showResult(){
     msg=`<span class="pill ${ok>=goal?'g':passed?'y':'r'}" style="font-size:15px;padding:6px 14px">${ok>=goal?'Superata, obiettivo raggiunto':passed?'Superata':'Non superata'}</span><div class="mute small" style="margin-top:8px">Si passa con ${min} giuste${goal>min?`, l'obiettivo è ${goal}`:''}.${R.timeout?' Tempo scaduto.':''}${!passed?(min-ok===1?' Te ne mancava 1 per passare.':` Te ne mancavano ${min-ok} per passare.`):ok<goal?(goal-ok===1?' Te ne mancava 1 per l\'obiettivo.':` Te ne mancavano ${goal-ok} per l'obiettivo.`):''}</div>`;
   } else { col=pct>=.8?'var(--green)':pct>=.6?'var(--yellow)':'var(--red)'; }
   const C=2*Math.PI*52;
-  h+=`<div class="card" style="text-align:center"><div class="resring"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${ok} giuste su ${n}"><circle cx="70" cy="70" r="52" stroke="var(--soft)" stroke-width="12" fill="none"/><circle cx="70" cy="70" r="52" stroke="${col}" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${(C*pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 70 70)"/><text x="70" y="70" text-anchor="middle" font-size="30" font-weight="750" fill="var(--ink)">${ok}/${n}</text><text x="70" y="92" text-anchor="middle" font-size="13" fill="var(--mute)">${Math.round(pct*100)}% giuste</text></svg></div>${msg}<div class="mute small" style="margin-top:8px">${ko===1?'1 sbagliata':ko+' sbagliate'}${blank?`, ${blank} senza risposta`:''}</div></div>`;
+  h+=`<div class="card" style="text-align:center"><div class="resring"><svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="${ok} giuste su ${n}"><circle cx="70" cy="70" r="52" stroke="var(--soft)" stroke-width="12" fill="none"/><circle cx="70" cy="70" r="52" stroke="${col}" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${(C*pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 70 70)"/><text x="70" y="70" text-anchor="middle" font-size="30" font-weight="750" fill="var(--ink)">${ok}/${n}</text><text x="70" y="92" text-anchor="middle" font-size="13" fill="var(--mute)">${Math.round(pct*100)}% giuste</text></svg></div>${msg}<div class="mute small" style="margin-top:8px">${ko===1?'1 sbagliata':ko+' sbagliate'}${blank?`, ${blank} non ${blank===1?'data':'date'}`:''}</div></div>`;
   const wrong=R.items.filter(it=>BYID[it.id]&&it.pick!==ans(BYID[it.id]));
   if(wrong.length){
     h+=`<button class="btn wide" data-act="redo">Rifai ${wrong.length===1?'la domanda':'le '+wrong.length+' domande'} da rivedere</button><button class="btn ghost wide" data-act="lampowrong" style="margin-top:8px">⚡ Ripassale con il ripasso lampo</button><div class="sec">Da rivedere (${wrong.length})</div>`;
     for(const it of wrong){ const q=BYID[it.id]; const a=ans(q); if(a==null) continue;
-      h+=`<div class="card"><div class="qmeta" style="margin-bottom:8px"><span class="tag">${tdot(q.t)}${esc(TOPICS[q.t]||'')}</span></div><div style="font-weight:600;margin-bottom:8px">${esc(q.q)}</div>${it.pick!==null&&q.o[it.pick]!=null?`<div class="opt ko" style="cursor:default"><span class="k">✗</span><span>${esc(q.o[it.pick])}</span></div>`:'<div class="small mute" style="margin-bottom:8px">Non hai risposto</div>'}<div class="opt ok" style="cursor:default"><span class="k">✓</span><span>${esc(q.o[a])}</span></div>${qinfo(q,null,true)}</div>`; }
+      h+=`<div class="card"><div class="qmeta" style="margin-bottom:8px"><span class="tag">${tdot(q.t)}${esc(TOPICS[q.t]||'')}</span></div><div style="font-weight:600;margin-bottom:8px">${esc(q.q)}</div>${it.pick!==null&&q.o[it.pick]!=null?`<div class="opt ko" style="cursor:default"><span class="k">✗</span><span>${esc(q.o[it.pick])}</span></div>`:'<div class="small" style="margin-bottom:8px;color:var(--yellow);font-weight:650">Non data: torna nel ripasso come le sbagliate</div>'}<div class="opt ok" style="cursor:default"><span class="k">✓</span><span>${esc(q.o[a])}</span></div>${qinfo(q,null,true)}</div>`; }
   } else h+=`<div class="card" style="text-align:center">Tutte giuste! 🎉</div>`;
   h+=`<button class="btn ghost wide" data-act="close" style="margin-top:8px">Torna</button></div>`;
   const sc=$('#quiz').scrollTop; $('#quiz').innerHTML=h; $('#quiz').scrollTop=sc;
@@ -661,7 +665,7 @@ function openQ(id){
   modal(`<div class="row sp"><span class="tag">${tdot(q.t)}${esc(TOPICS[q.t])}, ${SRC[q.src]}${q.n?' n.'+q.n:''}</span><button class="x" data-act="mclose">×</button></div>
   <div style="font-weight:600;font-size:16px;margin:10px 0">${esc(q.q)}</div>
   ${q.o.map((o,i)=>`<div class="opt ${a!=null&&i===a?'ok':''}" style="cursor:default"><span class="k">${L[i]}</span><span>${esc(o)}</span></div>`).join('')}
-  <div class="mute small" style="margin:6px 0">${s.n?`Fatta ${s.n===1?'1 volta':s.n+' volte'}: ${s.c} giuste, ${s.w} sbagliate.${learned(id)?' Imparata ✓':s.due&&isWrong(id)?(s.due>Date.now()?' Torna da ripassare il '+new Date(s.due).toLocaleDateString('it-IT',{day:'numeric',month:'short'})+'.':' Da ripassare ora.'):''}`:'Mai fatta'}</div>
+  <div class="mute small" style="margin:6px 0">${s.n?`Fatta ${s.n===1?'1 volta':s.n+' volte'}: ${s.c} giuste, ${s.w} sbagliate${s.b?`, ${s.b} non ${s.b===1?'data':'date'}`:''}.${learned(id)?' Imparata ✓':s.due&&isWrong(id)?(s.due>Date.now()?' Torna da ripassare il '+new Date(s.due).toLocaleDateString('it-IT',{day:'numeric',month:'short'})+'.':' Da ripassare ora.'):''}`:'Mai fatta'}</div>
   ${qinfo(q,null)}`);
 }
 
@@ -879,8 +883,8 @@ function vGuida(){
    :CUR==='bio'?`<p>Le risposte sono state verificate una per una, ma non sono garantite al 100%: le chiavi dei PDF erano in parte copiate o generate con l'IA. Dove il pool si contraddice (per esempio cortisolo e glicogeno) conta quello che ha spiegato il docente.</p>`:'')
    +(exc?`<p><b>${exc===1?'1 domanda è esclusa':exc+' domande sono escluse'}</b> dai giri ${inc?'perché nel PDF mancano delle risposte':'perché manca un\'immagine o nessuna opzione è giusta'}: le trovi tra i Dubbi da sciogliere.</p>`:'')
    +`<p>Dopo ogni risposta c'è la spiegazione <b>Perché</b>, controllata domanda per domanda. Non sostituisce il libro.</p>`,true);
-  h+=D('Giri e domande sbagliate',`<p>In Studia scegli argomenti, quali domande e quante, poi <b>Inizia</b>. La correzione arriva alla fine del giro${S.settings.feedback==='subito'?' (adesso è impostata subito dopo ogni risposta)':''}: si cambia in Impostazioni.</p><p>Una domanda sbagliata torna <b>3 volte a distanza di tempo</b>: dopo una decina di minuti, il giorno dopo, dopo 3 giorni. Alla terza giusta di fila è <b>imparata ✓</b>. Se la sbagli di nuovo, riparte da capo.</p><p>Il numero su <b>Da ripassare</b> dice quante sono pronte adesso; "in attesa" sono quelle che torneranno più avanti.</p>`);
-  h+=D('Simulazione d\'esame',`<p>${sm.n} domande miste${sm.min?`, ${sm.min} minuti`:''}: allo scadere si consegna da sola. Si passa con <b>${sm.pass}</b>, il tuo obiettivo è <b>${sm.goal}</b>. Le risposte in bianco contano come sbagliate.</p><p>Se l'app si chiude a metà, alla riapertura riprendi da dove eri, ma il tempo continua a scorrere. In Statistiche vedi l'andamento delle simulazioni. Regole e data dell'esame si cambiano in Impostazioni.</p>`);
+  h+=D('Giri e domande sbagliate',`<p>In Studia scegli argomenti, quali domande e quante, poi <b>Inizia</b>. La correzione arriva alla fine del giro${S.settings.feedback==='subito'?' (adesso è impostata subito dopo ogni risposta)':''}: si cambia in Impostazioni.</p><p>Se non sai la risposta tocca <b>Non lo so</b>: la domanda risulta <b>non data</b> e torna nel ripasso come una sbagliata. Lo stesso vale per quelle lasciate vuote quando consegni.</p><p>Una domanda sbagliata o non data torna <b>3 volte a distanza di tempo</b>: dopo una decina di minuti, il giorno dopo, dopo 3 giorni. Alla terza giusta di fila è <b>imparata ✓</b>. Se la sbagli di nuovo, riparte da capo.</p><p>Il numero su <b>Da ripassare</b> dice quante sono pronte adesso; "in attesa" sono quelle che torneranno più avanti.</p>`);
+  h+=D('Simulazione d\'esame',`<p>${sm.n} domande miste${sm.min?`, ${sm.min} minuti`:''}: allo scadere si consegna da sola. Si passa con <b>${sm.pass}</b>, il tuo obiettivo è <b>${sm.goal}</b>. Le risposte in bianco o con <b>Non lo so</b> valgono zero punti e tornano nel ripasso.</p><p>Se l'app si chiude a metà, alla riapertura riprendi da dove eri, ma il tempo continua a scorrere. In Statistiche vedi l'andamento delle simulazioni. Regole e data dell'esame si cambiano in Impostazioni.</p>`);
   h+=D('Ripasso lampo',`<p>Per rivedere in fretta: domanda, risposta giusta e spiegazione, senza rispondere. Si passa alla successiva scorrendo col dito.</p><p>In Studia scegli i filtri e tocca <b>⚡ Ripasso lampo</b>; lo trovi anche alla fine di ogni giro per le sbagliate. Con <b>Nascondi risposte</b> ti interroghi da sola. Non cambia le statistiche.</p>`);
   if(at) h+=D('Schemi e nervi',`<p>In Studia tocca <b>Schemi e nervi</b>: schema del plesso brachiale, da quali radici nasce ogni nervo e la scheda di ogni nervo (decorso, muscoli, cute, lesione). Puoi cercare anche un segno, per esempio "artiglio".</p><p>Sotto la spiegazione di una domanda trovi la scheda del nervo di cui parla; dalla scheda puoi fare un ripasso solo su quel nervo.</p>`);
   h+=D('Dubbi da sciogliere',`<p>Sono le domande dove le fonti non bastano. Le trovi nel riquadro giallo in Studia o in Domande → <b>Dubbi</b>. Se sai la risposta, sceglila: l'app la usa subito. Se non la sai, <b>Non lo so</b>: il dubbio non viene più contato e puoi riaprirlo quando vuoi.</p>${inc?`<p>Per le domande <b>incomplete</b> tocca <b>Completa la domanda</b>, aggiungi le risposte mancanti e segna quella giusta: entra nei giri e nella simulazione.</p>`:''}`);
@@ -916,7 +920,7 @@ function vImp(){
   </div>
   <div class="sec">Copia dei progressi</div><div class="card"><div class="row" style="flex-wrap:wrap;gap:8px">${canShareFile()?'<button class="btn sm" data-act="sharebk">Invia a me</button>':''}<button class="btn ghost sm" data-act="download">Scarica</button><label class="btn ghost sm" style="display:inline-block">Ripristina da file<input type="file" id="restoreFile" accept=".txt,.json,text/plain,application/json" style="display:none"></label><button class="btn ghost sm" data-act="export">Copia come testo</button><button class="btn ghost sm" data-act="import">Ripristina da testo</button></div>
   <div class="mute small" style="margin-top:8px">${(()=>{const l=lsGet('qb.lastBackup');return 'Ultima copia: '+(l?new Date(l).toLocaleDateString('it-IT'):'mai');})()}. I progressi sono salvati solo su questo telefono: ogni tanto mandati una copia. Per ripristinarla, apri il file da qui con "Ripristina da file".</div></div>
-  <div class="mute small" style="text-align:center;margin-top:16px">${Q.length} domande in ${esc(mats()[CUR].nome)} · versione 3.4</div>`;
+  <div class="mute small" style="text-align:center;margin-top:16px">${Q.length} domande in ${esc(mats()[CUR].nome)} · versione 3.5</div>`;
 }
 
 /* ================= MODAL & AZIONI ================= */
@@ -1038,7 +1042,7 @@ render();
 if(!corrupt) resumeCheck();
 if(corrupt) modal(`<div style="font-weight:600">I dati salvati erano danneggiati</div><div class="small" style="margin-top:6px">Ho ripristinato lo stato iniziale. Se hai un backup, caricalo da Impostazioni → Backup.</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">Ok</button></div>`);
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
-const BUILD='20261210094826';
+const BUILD='20261210162412';
 function checkUpd(){ if(location.protocol!=='https:'||document.getElementById('upd')) return;
   fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{ t=t.trim(); if(!t||t===BUILD||document.getElementById('upd')) return;
     const d=document.createElement('div'); d.id='upd'; d.setAttribute('role','status');
