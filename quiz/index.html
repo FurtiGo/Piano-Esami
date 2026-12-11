@@ -561,7 +561,8 @@ function renderOral(){
     h+=`<div class="card" style="text-align:center"><div class="voto" style="color:${col}">${String(v).replace('.',',')}<small>/10</small></div><div class="small mute" style="margin-top:6px">${v>=8?'Ottimo!':v>=6?'Quasi: ancora un ripasso.':'Da rifare: rileggi e riprova.'} ${oWhen(Object.assign({id:c.id},ost(c.id)))}.</div></div>`;
     h+=`<div class="sec">Punti chiave</div><div class="card orl">${r.punti.map(x=>`<div class="pt ${x.stato}"><i>${x.stato==='detto'?'✓':x.stato==='parziale'?'½':'✗'}</i><div>${esc(c.p[x.i])}${x.nota?`<small>${esc(x.nota)}</small>`:x.stato==='mancante'?'<small>Non l\'hai detto</small>':''}</div></div>`).join('')}</div>`;
     if(r.errori.length) h+=`<div class="sec">Errori (${r.errori.length})</div>`+r.errori.map(e=>`<div class="oerr"><b>Hai detto:</b> ${esc(e.detto)}<br><b>Corretto:</b> ${esc(e.corretto)}</div>`).join('');
-    else h+=`<div class="info" style="margin-top:10px">Nessun errore nelle cose che hai detto.</div>`;
+    else if(r.punti.some(x=>x.stato!=='mancante')) h+=`<div class="info" style="margin-top:10px">Nessun errore nelle cose che hai detto.</div>`;
+    else h+=`<div class="warn" style="margin-top:10px">Nella tua risposta non c'è niente sui punti della domanda, quindi non c'è niente da correggere. Leggi il riferimento qui sotto e riprova.</div>`;
     if(r.consiglio) h+=`<div class="why" style="margin-top:10px"><b>Consiglio</b>${esc(r.consiglio)}</div>`;
     h+=`<details class="card" style="margin-top:10px"><summary><b>Leggi il riferimento</b></summary><p class="small" style="line-height:1.55">${esc(c.ref)}</p></details><details class="card"><summary><b>La tua risposta</b></summary><p class="small" style="line-height:1.55;white-space:pre-wrap">${esc(it.ans)}</p></details>`;
     h+=`<div class="small mute" style="text-align:center;margin-top:8px">La correzione è fatta da un'intelligenza artificiale: in caso di dubbio fa fede il libro.</div></div><div class="qfoot"><button class="btn ghost" data-act="oagain">Riprova</button><button class="btn" data-act="onext">${R.i<n-1?'Prossima':'Fine'}</button></div>`;
@@ -1143,7 +1144,7 @@ render();
 if(!corrupt) resumeCheck();
 if(corrupt) modal(`<div style="font-weight:600">I dati salvati erano danneggiati</div><div class="small" style="margin-top:6px">Ho ripristinato lo stato iniziale. Se hai un backup, caricalo da Impostazioni → Backup.</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="mclose">Ok</button></div>`);
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
-const BUILD='20261211004801';
+const BUILD='20261211073644';
 function checkUpd(){ if(location.protocol!=='https:'||document.getElementById('upd')) return;
   fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{ t=t.trim(); if(!t||t===BUILD||document.getElementById('upd')) return;
     const d=document.createElement('div'); d.id='upd'; d.setAttribute('role','status');
